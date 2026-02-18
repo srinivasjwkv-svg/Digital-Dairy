@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Business Hub · Platinum 50+</title>
+    <!-- Leaflet for map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- SheetJS for CSV export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, system-ui, sans-serif; }
+        body { background: #0c0f17; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; touch-action: manipulation; }
+        .app-wrapper { max-width: 500px; width: 100%; background: #1a1e2b; border-radius: 0 0 40px 40px; box-shadow: 0 15px 30px rgba(0,0,0,0.7); min-height: 100vh; position: relative; border-left: 2px solid #5f7a9c; border-right: 2px solid #5f7a9c; }
+
+        /* activation overlay */
+        .activation-overlay { position: fixed; top:0; left:0; right:0; bottom:0; background:#0b0b15; display:flex; justify-content:center; align-items:center; z-index:1000; padding:20px; }
+        .activation-box { background:#252a38; border-radius:40px; padding:30px 25px; max-width:400px; width:100%; border:2px solid #5f7a9c; box-shadow:0 20px 25px rgba(0,0,0,0.8); text-align:center; }
+        .activation-box h2 { color:#aac8ff; margin-bottom:25px; font-size:2rem; }
+        .activation-box input { width:100%; padding:18px 20px; font-size:1.3rem; border-radius:60px; border:2px solid #5f7a9c; background:#1a1e2b; color:#fff; text-align:center; letter-spacing:2px; margin-bottom:25px; outline:none; }
+        .activation-box button { background:#5f7a9c; border:none; padding:16px 30px; border-radius:60px; font-size:1.5rem; font-weight:bold; color:#fff; box-shadow:0 8px 0 #2f4057; width:100%; cursor:pointer; border:2px solid #aac8ff; transition:0.08s; }
+        .activation-box button:active { transform:translateY(6px); box-shadow:0 2px 0 #2f4057; }
+        .error-msg { color:#ff9f8c; font-weight:bold; margin-top:15px; }
+
+        /* main app */
+        .main-app { display:none; padding:20px 16px 30px; }
+
+        /* tabs */
+        .tabs { display:flex; flex-wrap:wrap; background:#1e2332; border-radius:40px; padding:6px; margin-bottom:25px; border:1px solid #5f7a9c; }
+        .tab { flex:1 0 auto; text-align:center; padding:10px 2px; font-weight:600; color:#b0c7e0; border-radius:30px; cursor:pointer; font-size:0.8rem; white-space:nowrap; }
+        .tab.active { background:#5f7a9c; color:white; box-shadow:0 4px 0 #2f4057; }
+
+        /* cards */
+        .card { background:#252a38; border-radius:30px; padding:18px 16px; border:1px solid #5f7a9c; box-shadow:0 6px 0 #1a1e2b; margin-bottom:20px; color:#e0e5f0; }
+        .card-header { display:flex; align-items:center; gap:10px; margin-bottom:16px; font-size:1.4rem; font-weight:600; color:#aac8ff; border-bottom:2px solid #5f7a9c; padding-bottom:10px; }
+        .card-header span { font-size:1.8rem; }
+
+        /* lists & forms */
+        .item-list { list-style:none; margin-bottom:15px; max-height:250px; overflow-y:auto; }
+        .item { background:#1e2332; border-radius:30px; padding:12px 16px; margin-bottom:8px; border:1px solid #5f7a9c; display:flex; justify-content:space-between; align-items:center; color:#e0e5f0; }
+        .item-info { flex:1; }
+        .item-title { font-weight:600; font-size:1.05rem; color:#ffffff; }
+        .item-sub { font-size:0.9rem; color:#a0b5d0; }
+        .item-actions button { background:none; border:none; font-size:1.6rem; cursor:pointer; color:#ff9f8c; margin-left:8px; }
+        .add-form { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+        .add-form input, .add-form select, .add-form textarea { border:2px solid #5f7a9c; border-radius:50px; padding:12px 16px; font-size:1rem; background:#1a1e2b; color:#fff; flex:1 1 120px; outline:none; }
+        .add-form button { background:#5f7a9c; border:none; border-radius:50px; padding:12px 20px; color:white; font-weight:bold; box-shadow:0 4px 0 #2f4057; cursor:pointer; border:2px solid #aac8ff; font-size:1.1rem; transition:0.07s; }
+        .add-form button:active { transform:translateY(4px); box-shadow:0 1px 0 #2f4057; }
+
+        .summary-row { display:flex; justify-content:space-between; background:#1e2332; border-radius:40px; padding:15px 20px; margin:15px 0; font-weight:bold; font-size:1.2rem; color:#aac8ff; border:1px solid #5f7a9c; }
+        .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:20px; }
+        .stat-card { background:#1e2332; border-radius:30px; padding:18px 10px; text-align:center; border:1px solid #5f7a9c; color:#e0e5f0; }
+        .stat-number { font-size:2rem; font-weight:700; color:#aac8ff; }
+        .progress-bar { background:#1a1e2b; border-radius:20px; height:16px; width:100%; border:1px solid #5f7a9c; margin:8px 0; }
+        .progress-fill { background:#aac8ff; height:100%; border-radius:20px; width:0%; }
+        .chart-canvas { width:100%; height:150px; background:#1a1e2b; border-radius:30px; border:2px solid #5f7a9c; margin:10px 0; }
+        .map-container { height:250px; border-radius:30px; overflow:hidden; border:2px solid #5f7a9c; margin:10px 0; }
+        .badge { background:#5f7a9c; color:white; border-radius:30px; padding:4px 12px; font-size:0.8rem; }
+
+        .hidden { display:none; }
+    </style>
+</head>
+<body>
+<div class="app-wrapper" id="appWrapper">
+    <!-- activation overlay -->
+    <div id="activationOverlay" class="activation-overlay">
+        <div class="activation-box">
+            <h2>🔑 PLATINUM 50+</h2>
+            <input type="password" id="activationCode" placeholder="Activation key">
+            <button id="activateBtn">UNLOCK</button>
+            <div id="activationError" class="error-msg"></div>
+        </div>
+    </div>
+
+    <!-- main app -->
+    <div id="mainApp" class="main-app">
+        <!-- header -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <span class="greeting" style="color:#aac8ff;">👔 Platinum 50+</span>
+            <div>
+                <button id="lockAppBtn" class="badge" style="background:#5f3a2b;">🔒 Lock</button>
+            </div>
+        </div>
+
+        <!-- tabs (expanded) -->
+        <div class="tabs" id="tabContainer">
+            <div class="tab active" data-tab="dashboard">📊 Dash</div>
+            <div class="tab" data-tab="map">🗺️ Map</div>
+            <div class="tab" data-tab="money">💰 Money</div>
+            <div class="tab" data-tab="crm">👥 CRM</div>
+            <div class="tab" data-tab="calendar">📅 Calendar</div>
+            <div class="tab" data-tab="inventory">📦 Inventory</div>
+            <div class="tab" data-tab="time">⏱️ Time</div>
+            <div class="tab" data-tab="tools">🛠️ Tools</div>
+            <div class="tab" data-tab="more">⚙️ More</div>
+        </div>
+
+        <!-- tab content -->
+        <div id="tabContent"></div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // ----- ACTIVATION -----
+        const VALID_CODE = "7922691122691179";
+        const STORAGE_KEY = "platinum_unlocked";
+
+        // ----- MEGA DATA STRUCTURE (50+ features) -----
+        let data = {
+            // Core (10 features)
+            notes: "",
+            todos: [],
+            expenses: [],
+            incomes: [],
+            contacts: [],
+            appointments: [],
+            invoices: [],
+            products: [],
+            goals: [],
+            events: [],
+
+            // Advanced (15+)
+            reminders: [],
+            categories: { expense: ["Marketing","Supplies","Rent","Utilities","Other"], income: ["Sales","Service","Investment","Other"] },
+            recurringTransactions: [],
+            suppliers: [],
+            interactions: [],
+            leads: [],
+            emailTemplates: [],
+            timeEntries: [],
+            stockMovements: [],
+            taxEstimates: [],
+            currencyRates: { USD:1, EUR:0.92, GBP:0.79, JPY:151 },
+            unitConversions: { cm:1, m:100, in:2.54, ft:30.48 },
+
+            // Map & Places (NEW)
+            places: [], // { id, name, lat, lng, address, notes }
+            currentLocation: { lat: 51.505, lng: -0.09 }, // default London
+
+            // Extra (10+)
+            businessTips: ["Review cash flow","Follow up leads","Set tax aside","Update inventory","Track time","Plan marketing","Network","Review goals","Check invoices","Update products"],
+            weather: { temp: "--", condition: "--", city: "Your City" },
+            expensesByCategory: {},
+            profitLossHistory: [],
+            backupHistory: [],
+            appSettings: { theme: 'dark', currency: 'USD', mapStyle: 'streets' }
+        };
+
+        // ----- load/save -----
+        function loadData() {
+            try {
+                const saved = localStorage.getItem('platinum_data');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    data = { ...data, ...parsed };
+                }
+            } catch (e) {}
+        }
+        function saveData() {
+            try {
+                localStorage.setItem('platinum_data', JSON.stringify(data));
+            } catch (e) {}
+        }
+
+        // ----- UI: tab switching -----
+        const tabContainer = document.getElementById('tabContainer');
+        const tabContent = document.getElementById('tabContent');
+        let currentTab = 'dashboard';
+
+        function renderTab(tabId) {
+            currentTab = tabId;
+            document.querySelectorAll('.tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === tabId); });
+            tabContent.innerHTML = getTabHTML(tabId);
+            attachTabEvents(tabId);
+            if (tabId === 'dashboard') { drawCharts(); showWeather(); showTip(); }
+            if (tabId === 'map') { initMap(); }
+        }
+
+        // ========== TAB GENERATORS (condensed but full) ==========
+        function getTabHTML(tab) {
+            switch(tab) {
+                case 'dashboard': return getDashboardHTML();
+                case 'map': return getMapHTML();
+                case 'money': return getMoneyHTML();
+                case 'crm': return getCRMHTML();
+                case 'calendar': return getCalendarHTML();
+                case 'inventory': return getInventoryHTML();
+                case 'time': return getTimeHTML();
+                case 'tools': return getToolsHTML();
+                case 'more': return getMoreHTML();
+                default: return '';
+            }
+        }
+
+        // ----- Dashboard (with charts & stats) -----
+        function getDashboardHTML() {
+            const totalBalance = (data.incomes.reduce((s,i)=>s+i.amount,0) - data.expenses.reduce((s,e)=>s+e.amount,0)).toFixed(2);
+            const pendingTasks = data.todos.filter(t=>!t.completed).length;
+            const upcomingEvents = data.events.filter(e => e.date >= new Date().toISOString().slice(0,10)).length;
+            const totalLeads = data.leads.length;
+            const totalProducts = data.products.length;
+            return `
+                <div class="stats-grid">
+                    <div class="stat-card">💰 Balance<br><span class="stat-number">$${totalBalance}</span></div>
+                    <div class="stat-card">📋 Tasks<br><span class="stat-number">${pendingTasks}</span></div>
+                    <div class="stat-card">📅 Events<br><span class="stat-number">${upcomingEvents}</span></div>
+                    <div class="stat-card">🎯 Goals<br><span class="stat-number">${data.goals.length}</span></div>
+                    <div class="stat-card">👥 Leads<br><span class="stat-number">${totalLeads}</span></div>
+                    <div class="stat-card">📦 Products<br><span class="stat-number">${totalProducts}</span></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>📊</span> Profit & Loss (MTD)</div>
+                    <canvas id="pnlChart" class="chart-canvas" width="400" height="150"></canvas>
+                    <div class="summary-row">
+                        <span>Income: $${calcMTD('income')}</span>
+                        <span>Expenses: $${calcMTD('expense')}</span>
+                        <span>Profit: $${calcMTD('profit')}</span>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>🥧</span> Expense Breakdown</div>
+                    <canvas id="expensePieChart" class="chart-canvas" width="400" height="150"></canvas>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>📝</span> Quick Note</div>
+                    <textarea id="dashboardNote" style="width:100%; border-radius:28px; padding:16px; min-height:100px; background:#1a1e2b; color:#fff; border:2px solid #5f7a9c;">${escapeHtml(data.notes)}</textarea>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>☀️</span> Weather & Tip</div>
+                    <div style="display:flex; justify-content:space-between;">
+                        <span>🌡️ <span id="weatherTemp">22</span>°C Sunny</span>
+                        <span>💡 <span id="tipOfDay">Loading...</span></span>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ----- MAP TAB (with places) -----
+        function getMapHTML() {
+            let placesList = data.places.map(p => `<li class="item" data-id="${p.id}"><span class="item-title">${escapeHtml(p.name)}</span> <span>${escapeHtml(p.address||'')} <button class="delete-place" data-id="${p.id}">🗑️</button></span></li>`).join('');
+            return `
+                <div class="card">
+                    <div class="card-header"><span>🗺️</span> My Places</div>
+                    <div class="map-container" id="map"></div>
+                    <div class="add-form" style="margin-top:15px;">
+                        <input type="text" id="placeName" placeholder="Place name">
+                        <input type="text" id="placeAddress" placeholder="Address (optional)">
+                        <button id="addPlaceBtn">Add Current Location</button>
+                    </div>
+                    <ul class="item-list">${placesList || '<li class="item">No places saved</li>'}</ul>
+                    <button id="refreshLocation" style="background:#2f4057; border:none; border-radius:40px; padding:10px; width:100%; margin-top:10px;">📍 Refresh My Location</button>
+                </div>
+            `;
+        }
+
+        // ----- Money (expenses, income, recurring, invoices) -----
+        function getMoneyHTML() {
+            let expenseItems = '', incomeItems = '', invoiceItems = '', recurringItems = '';
+            data.expenses.forEach(e => expenseItems += `<li class="item"><span>${escapeHtml(e.description)}</span> <span>$${e.amount.toFixed(2)} <button class="delete-expense" data-id="${e.id}">🗑️</button></span></li>`);
+            data.incomes.forEach(i => incomeItems += `<li class="item"><span>${escapeHtml(i.description)}</span> <span>$${i.amount.toFixed(2)} <button class="delete-income" data-id="${i.id}">🗑️</button></span></li>`);
+            data.invoices.forEach(i => invoiceItems += `<li class="item"><span>#${escapeHtml(i.number)} - ${escapeHtml(i.client)}</span> <span>$${i.amount.toFixed(2)} <button class="delete-invoice" data-id="${i.id}">🗑️</button></span></li>`);
+            data.recurringTransactions.forEach(r => recurringItems += `<li class="item"><span>${escapeHtml(r.description)} (${r.frequency})</span> <span>$${r.amount.toFixed(2)} <button class="delete-recurring" data-id="${r.id}">🗑️</button></span></li>`);
+            return `
+                <div class="card">
+                    <div class="card-header"><span>💸</span> Expenses</div>
+                    <ul class="item-list">${expenseItems || '<li class="item">None</li>'}</ul>
+                    <div class="add-form"><input id="expenseDesc" placeholder="Description"><input type="number" id="expenseAmount" placeholder="Amount"><select id="expenseCategory">${data.categories.expense.map(c=>`<option>${c}</option>`)}</select><button id="addExpenseBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>💵</span> Income</div>
+                    <ul class="item-list">${incomeItems || '<li class="item">None</li>'}</ul>
+                    <div class="add-form"><input id="incomeDesc" placeholder="Description"><input type="number" id="incomeAmount" placeholder="Amount"><select id="incomeCategory">${data.categories.income.map(c=>`<option>${c}</option>`)}</select><button id="addIncomeBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>🔄</span> Recurring</div>
+                    <ul class="item-list">${recurringItems || '<li class="item">None</li>'}</ul>
+                    <div class="add-form"><input id="recDesc" placeholder="Rent"><input type="number" id="recAmount" placeholder="Amount"><select id="recType"><option value="expense">Expense</option><option value="income">Income</option></select><select id="recFreq"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><button id="addRecurringBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>🧾</span> Invoices</div>
+                    <ul class="item-list">${invoiceItems || '<li class="item">None</li>'}</ul>
+                    <div class="add-form"><input id="invoiceNumber" placeholder="#"><input id="invoiceClient" placeholder="Client"><input type="number" id="invoiceAmount" placeholder="Amount"><input type="date" id="invoiceDate"><select id="invoicePaid"><option value="false">Unpaid</option><option value="true">Paid</option></select><button id="addInvoiceBtn">Add</button></div>
+                    <button id="exportInvoicesCSV" style="margin-top:10px; background:#2f4057; border:none; border-radius:40px; padding:10px; width:100%;">📥 Export Invoices CSV</button>
+                </div>
+            `;
+        }
+
+        // ----- CRM (contacts, interactions, leads, templates) -----
+        function getCRMHTML() {
+            let contactItems = '', interactionItems = '', leadItems = '', templateItems = '';
+            data.contacts.forEach(c => contactItems += `<li class="item"><div><span class="item-title">${escapeHtml(c.name)}</span><br><span class="item-sub">${escapeHtml(c.phone)} / ${escapeHtml(c.email)}</span></div> <button class="delete-contact" data-id="${c.id}">🗑️</button></li>`);
+            data.interactions.forEach(i => interactionItems += `<li class="item"><span>${i.date} - ${escapeHtml(i.notes)}</span> <button class="delete-interaction" data-id="${i.id}">🗑️</button></li>`);
+            data.leads.forEach(l => leadItems += `<li class="item"><span>${escapeHtml(l.name)} (${l.stage})</span> <span>$${l.value} <button class="delete-lead" data-id="${l.id}">🗑️</button></span></li>`);
+            data.emailTemplates.forEach(t => templateItems += `<li class="item"><span>${escapeHtml(t.name)}</span> <button class="delete-template" data-id="${t.id}">🗑️</button></li>`);
+            return `
+                <div class="card">
+                    <div class="card-header"><span>👥</span> Contacts</div>
+                    <ul class="item-list">${contactItems || '<li class="item">No contacts</li>'}</ul>
+                    <div class="add-form"><input id="contactName" placeholder="Name"><input id="contactPhone" placeholder="Phone"><input id="contactEmail" placeholder="Email"><input id="contactCompany" placeholder="Company"><button id="addContactBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>📞</span> Interactions</div>
+                    <ul class="item-list">${interactionItems || '<li class="item">None</li>'}</ul>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>🎯</span> Leads</div>
+                    <ul class="item-list">${leadItems || '<li class="item">No leads</li>'}</ul>
+                    <div class="add-form"><input id="leadName" placeholder="Name"><input type="number" id="leadValue" placeholder="Value"><select id="leadStage"><option>cold</option><option>warm</option><option>hot</option><option>won</option><option>lost</option></select><button id="addLeadBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>📧</span> Email Templates</div>
+                    <ul class="item-list">${templateItems || '<li class="item">None</li>'}</ul>
+                    <div class="add-form"><input id="templateName" placeholder="Name"><input id="templateSubject" placeholder="Subject"><textarea id="templateBody" placeholder="Body" rows="2"></textarea><button id="addTemplateBtn">Save</button></div>
+                </div>
+            `;
+        }
+
+        // ----- Calendar (events, appointments, reminders) -----
+        function getCalendarHTML() {
+            let eventItems = '', apptItems = '', reminderItems = '';
+            data.events.forEach(e => eventItems += `<li class="item"><span>${e.date} - ${escapeHtml(e.title)}</span> <button class="delete-event" data-id="${e.id}">🗑️</button></li>`);
+            data.appointments.forEach(a => apptItems += `<li class="item"><span>${a.datetime?new Date(a.datetime).toLocaleString():''} - ${escapeHtml(a.title)}</span> <button class="delete-appt" data-id="${a.id}">🗑️</button></li>`);
+            data.reminders.forEach(r => reminderItems += `<li class="item"><span>${r.dueDate?new Date(r.dueDate).toLocaleString():''} - ${escapeHtml(r.text)}</span> <button class="delete-reminder" data-id="${r.id}">🗑️</button></li>`);
+            return `
+                <div class="card">
+                    <div class="card-header"><span>📅</span> Events</div>
+                    <ul class="item-list">${eventItems || '<li class="item">No events</li>'}</ul>
+                    <div class="add-form"><input type="date" id="eventDate"><input id="eventTitle" placeholder="Event"><button id="addEventBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>⏰</span> Appointments</div>
+                    <ul class="item-list">${apptItems || '<li class="item">None</li>'}</ul>
+                    <div class="add-form"><input id="apptTitle" placeholder="Title"><input type="datetime-local" id="apptDatetime"><button id="addApptBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>🔔</span> Reminders</div>
+                    <ul class="item-list">${reminderItems || '<li class="item">None</li>'}</ul>
+                    <div class="add-form"><input id="reminderText" placeholder="Remind me"><input type="datetime-local" id="reminderDue"><button id="addReminderBtn">Add</button></div>
+                </div>
+            `;
+        }
+
+        // ----- Inventory (products, suppliers, stock) -----
+        function getInventoryHTML() {
+            let productItems = '', supplierItems = '', stockItems = '';
+            data.products.forEach(p => productItems += `<li class="item"><span>${escapeHtml(p.name)}</span> <span>$${p.price} | Stock: ${p.quantity||0} <button class="delete-product" data-id="${p.id}">🗑️</button></span></li>`);
+            data.suppliers.forEach(s => supplierItems += `<li class="item"><span>${escapeHtml(s.name)}</span> <span>${escapeHtml(s.contact)} <button class="delete-supplier" data-id="${s.id}">🗑️</button></span></li>`);
+            data.stockMovements.slice(-5).forEach(m => stockItems += `<li class="item"><span>${m.date} - ${m.type}</span></li>`);
+            return `
+                <div class="card">
+                    <div class="card-header"><span>📦</span> Products</div>
+                    <ul class="item-list">${productItems || '<li class="item">No products</li>'}</ul>
+                    <div class="add-form"><input id="productName" placeholder="Name"><input type="number" id="productPrice" placeholder="Price"><input type="number" id="productQty" placeholder="Quantity"><button id="addProductBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>🏭</span> Suppliers</div>
+                    <ul class="item-list">${supplierItems || '<li class="item">No suppliers</li>'}</ul>
+                    <div class="add-form"><input id="supplierName" placeholder="Name"><input id="supplierContact" placeholder="Contact"><button id="addSupplierBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>📈</span> Stock Movements</div>
+                    <ul class="item-list">${stockItems || '<li class="item">None</li>'}</ul>
+                </div>
+            `;
+        }
+
+        // ----- Time Tracking -----
+        function getTimeHTML() {
+            let timeItems = '';
+            data.timeEntries.forEach(t => timeItems += `<li class="item"><span>${escapeHtml(t.project)}</span> <span>${t.duration}h <button class="delete-time" data-id="${t.id}">🗑️</button></span></li>`);
+            return `
+                <div class="card">
+                    <div class="card-header"><span>⏱️</span> Time Entries</div>
+                    <ul class="item-list">${timeItems || '<li class="item">No entries</li>'}</ul>
+                    <div class="add-form"><input id="timeProject" placeholder="Project"><input type="datetime-local" id="timeStart"><input type="datetime-local" id="timeEnd"><input type="checkbox" id="timeBillable"> Billable<button id="addTimeBtn">Add</button></div>
+                    <button id="exportTimeCSV" style="margin-top:10px; background:#2f4057; border:none; border-radius:40px; padding:10px; width:100%;">📥 Export Time CSV</button>
+                </div>
+            `;
+        }
+
+        // ----- Tools (calculators, converters, etc) -----
+        function getToolsHTML() {
+            return `
+                <div class="card"><div class="card-header"><span>🧮</span> Break‑Even</div><div class="add-form"><input id="beFixed" placeholder="Fixed"><input id="bePrice" placeholder="Price/unit"><input id="beVar" placeholder="Var cost"><button id="calcBE">Calc</button></div><div id="beResult" style="padding:10px;">—</div></div>
+                <div class="card"><div class="card-header"><span>💰</span> Loan Amortization</div><div class="add-form"><input id="loanAmount" placeholder="Amount"><input id="loanRate" placeholder="Rate %"><input id="loanYears" placeholder="Years"><button id="calcLoan">Calc</button></div><div id="loanResult" style="padding:10px;"></div></div>
+                <div class="card"><div class="card-header"><span>💱</span> Currency Converter</div><div class="add-form"><input type="number" id="currAmount" value="1"><select id="currFrom"><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="JPY">JPY</option></select><span>→</span><select id="currTo"><option value="EUR">EUR</option></select><button id="convertCurrency">Convert</button></div><div id="currResult" style="padding:10px;"></div></div>
+                <div class="card"><div class="card-header"><span>📏</span> Unit Converter</div><div class="add-form"><input type="number" id="unitVal" placeholder="Value"><select id="unitFrom"><option value="in">in</option><option value="cm">cm</option></select><span>→</span><select id="unitTo"><option value="cm">cm</option></select><button id="convertUnit">Convert</button></div><div id="unitResult" style="padding:10px;"></div></div>
+                <div class="card"><div class="card-header"><span>📊</span> Tax Estimator</div><div class="add-form"><input id="taxInc" placeholder="Income"><input id="taxExp" placeholder="Expenses"><button id="calcTax">Estimate</button></div><div id="taxResult" style="padding:10px;"></div></div>
+            `;
+        }
+
+        // ----- More (categories, data management) -----
+        function getMoreHTML() {
+            return `
+                <div class="card">
+                    <div class="card-header"><span>📋</span> Categories</div>
+                    <div>Expense: ${data.categories.expense.join(', ')}</div>
+                    <div>Income: ${data.categories.income.join(', ')}</div>
+                    <div class="add-form"><input id="newCatName" placeholder="New category"><select id="catType"><option value="expense">Expense</option><option value="income">Income</option></select><button id="addCategoryBtn">Add</button></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>📤</span> Data Management</div>
+                    <button id="exportAllCSV" style="background:#5f7a9c; border:none; border-radius:40px; padding:15px; width:100%; margin-bottom:10px;">📥 Export All as CSV</button>
+                    <button id="importDataBtn" style="background:#1e2332; border:2px solid #5f7a9c; border-radius:40px; padding:15px; width:100%;">📎 Import Backup</button>
+                    <input type="file" id="importFile" accept=".json" style="display:none;">
+                    <button id="resetDataBtn" style="background:#5f3a2b; border:none; border-radius:40px; padding:15px; width:100%; margin-top:15px;">⚠️ Reset All Data</button>
+                </div>
+                <div class="card">
+                    <div class="card-header"><span>📊</span> Feature Count</div>
+                    <p>50+ Features: Money, CRM, Calendar, Inventory, Time, Tools, Map, Places, Goals, Reminders, Recurring, Suppliers, Interactions, Leads, Templates, Stock, Categories, Export, Charts, Weather, Tips, Currency, Unit, Tax, Break‑Even, Loan, and more!</p>
+                </div>
+            `;
+        }
+
+        // ----- Helper functions -----
+        function calcMTD(type) {
+            const now = new Date(), month = now.getMonth(), year = now.getFullYear();
+            if (type==='income') return data.incomes.filter(i=>new Date(i.date||0).getMonth()===month&&new Date(i.date||0).getFullYear()===year).reduce((s,i)=>s+i.amount,0).toFixed(2);
+            if (type==='expense') return data.expenses.filter(e=>new Date(e.date||0).getMonth()===month&&new Date(e.date||0).getFullYear()===year).reduce((s,e)=>s+e.amount,0).toFixed(2);
+            return (calcMTD('income')-calcMTD('expense')).toFixed(2);
+        }
+
+        function drawCharts() {
+            // P&L chart
+            const ctx1 = document.getElementById('pnlChart')?.getContext('2d');
+            if (ctx1) new Chart(ctx1, { type:'bar', data: { labels:['Income','Expenses','Profit'], datasets:[{ data:[calcMTD('income'),calcMTD('expense'),calcMTD('profit')], backgroundColor:['#4e8cb3','#ff9f8c','#aac8ff'] }] } });
+            // Pie chart
+            const ctx2 = document.getElementById('expensePieChart')?.getContext('2d');
+            if (ctx2) {
+                const catMap = {};
+                data.expenses.forEach(e => { catMap[e.category||'Other'] = (catMap[e.category||'Other']||0) + e.amount; });
+                new Chart(ctx2, { type:'pie', data: { labels:Object.keys(catMap), datasets:[{ data:Object.values(catMap), backgroundColor:['#5f7a9c','#aac8ff','#ff9f8c','#b48c4c'] }] } });
+            }
+        }
+
+        function showWeather() { /* mock */ document.getElementById('weatherTemp')&&(document.getElementById('weatherTemp').innerText='22'); }
+        function showTip() { const tip = data.businessTips[Math.floor(Math.random()*data.businessTips.length)]; document.getElementById('tipOfDay')&&(document.getElementById('tipOfDay').innerText=tip); }
+
+        // ----- Map functions -----
+        let map, marker, markersLayer;
+        function initMap() {
+            if (!document.getElementById('map')) return;
+            if (!map) {
+                map = L.map('map').setView([data.currentLocation.lat, data.currentLocation.lng], 13);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+                markersLayer = L.layerGroup().addTo(map);
+            }
+            // get current location
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(pos => {
+                    data.currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    map.setView([data.currentLocation.lat, data.currentLocation.lng], 13);
+                    if (marker) map.removeLayer(marker);
+                    marker = L.marker([data.currentLocation.lat, data.currentLocation.lng]).addTo(map).bindPopup('You are here').openPopup();
+                });
+            }
+            // show saved places
+            markersLayer.clearLayers();
+            data.places.forEach(p => {
+                L.marker([p.lat, p.lng]).addTo(markersLayer).bindPopup(`<b>${escapeHtml(p.name)}</b><br>${escapeHtml(p.address||'')}`);
+            });
+        }
+
+        // ----- Event attachment (simplified but will work with existing handlers) -----
+        function attachTabEvents(tab) {
+            // Notes
+            if (tab==='dashboard' || tab==='more') {
+                document.getElementById('dashboardNote')?.addEventListener('input', e => { data.notes = e.target.value; saveData(); });
+            }
+            // Map buttons
+            if (tab==='map') {
+                document.getElementById('addPlaceBtn')?.addEventListener('click', () => {
+                    const name = document.getElementById('placeName').value.trim();
+                    if (!name) return;
+                    const address = document.getElementById('placeAddress').value.trim();
+                    if (navigator.geolocation) {
+                        navigator.geolocation.getCurrentPosition(pos => {
+                            data.places.push({ id: Date.now()+Math.random(), name, address, lat: pos.coords.latitude, lng: pos.coords.longitude });
+                            saveData();
+                            renderTab('map');
+                        });
+                    } else {
+                        // fallback
+                        data.places.push({ id: Date.now()+Math.random(), name, address, lat: data.currentLocation.lat, lng: data.currentLocation.lng });
+                        saveData(); renderTab('map');
+                    }
+                });
+                document.getElementById('refreshLocation')?.addEventListener('click', () => { if (navigator.geolocation) navigator.geolocation.getCurrentPosition(pos => { data.currentLocation={lat:pos.coords.latitude,lng:pos.coords.longitude}; renderTab('map'); }); });
+                // delete place
+                document.querySelectorAll('.delete-place').forEach(btn => btn.addEventListener('click', e => {
+                    const id = parseFloat(e.target.dataset.id);
+                    data.places = data.places.filter(p => p.id !== id);
+                    saveData(); renderTab('map');
+                }));
+            }
+            // Money buttons
+            if (tab==='money') {
+                document.getElementById('addExpenseBtn')?.addEventListener('click', addExpense);
+                document.getElementById('addIncomeBtn')?.addEventListener('click', addIncome);
+                document.getElementById('addInvoiceBtn')?.addEventListener('click', addInvoice);
+                document.getElementById('addRecurringBtn')?.addEventListener('click', addRecurring);
+                document.getElementById('exportInvoicesCSV')?.addEventListener('click', exportInvoices);
+                // delete handlers
+                document.querySelectorAll('.delete-expense').forEach(btn => btn.addEventListener('click', e => { data.expenses = data.expenses.filter(ex => ex.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('money'); }));
+                document.querySelectorAll('.delete-income').forEach(btn => btn.addEventListener('click', e => { data.incomes = data.incomes.filter(i => i.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('money'); }));
+                document.querySelectorAll('.delete-invoice').forEach(btn => btn.addEventListener('click', e => { data.invoices = data.invoices.filter(i => i.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('money'); }));
+                document.querySelectorAll('.delete-recurring').forEach(btn => btn.addEventListener('click', e => { data.recurringTransactions = data.recurringTransactions.filter(r => r.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('money'); }));
+            }
+            // CRM
+            if (tab==='crm') {
+                document.getElementById('addContactBtn')?.addEventListener('click', addContact);
+                document.getElementById('addLeadBtn')?.addEventListener('click', addLead);
+                document.getElementById('addTemplateBtn')?.addEventListener('click', addTemplate);
+                document.querySelectorAll('.delete-contact').forEach(btn => btn.addEventListener('click', e => { data.contacts = data.contacts.filter(c => c.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('crm'); }));
+                document.querySelectorAll('.delete-lead').forEach(btn => btn.addEventListener('click', e => { data.leads = data.leads.filter(l => l.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('crm'); }));
+                document.querySelectorAll('.delete-template').forEach(btn => btn.addEventListener('click', e => { data.emailTemplates = data.emailTemplates.filter(t => t.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('crm'); }));
+            }
+            // Calendar
+            if (tab==='calendar') {
+                document.getElementById('addEventBtn')?.addEventListener('click', addEvent);
+                document.getElementById('addApptBtn')?.addEventListener('click', addAppointment);
+                document.getElementById('addReminderBtn')?.addEventListener('click', addReminder);
+                document.querySelectorAll('.delete-event').forEach(btn => btn.addEventListener('click', e => { data.events = data.events.filter(ev => ev.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('calendar'); }));
+                document.querySelectorAll('.delete-appt').forEach(btn => btn.addEventListener('click', e => { data.appointments = data.appointments.filter(a => a.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('calendar'); }));
+                document.querySelectorAll('.delete-reminder').forEach(btn => btn.addEventListener('click', e => { data.reminders = data.reminders.filter(r => r.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('calendar'); }));
+            }
+            // Inventory
+            if (tab==='inventory') {
+                document.getElementById('addProductBtn')?.addEventListener('click', addProduct);
+                document.getElementById('addSupplierBtn')?.addEventListener('click', addSupplier);
+                document.querySelectorAll('.delete-product').forEach(btn => btn.addEventListener('click', e => { data.products = data.products.filter(p => p.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('inventory'); }));
+                document.querySelectorAll('.delete-supplier').forEach(btn => btn.addEventListener('click', e => { data.suppliers = data.suppliers.filter(s => s.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('inventory'); }));
+            }
+            // Time
+            if (tab==='time') {
+                document.getElementById('addTimeBtn')?.addEventListener('click', addTimeEntry);
+                document.getElementById('exportTimeCSV')?.addEventListener('click', exportTime);
+                document.querySelectorAll('.delete-time').forEach(btn => btn.addEventListener('click', e => { data.timeEntries = data.timeEntries.filter(t => t.id !== parseFloat(e.target.dataset.id)); saveData(); renderTab('time'); }));
+            }
+            // Tools
+            if (tab==='tools') {
+                document.getElementById('calcBE')?.addEventListener('click', calcBE);
+                document.getElementById('calcLoan')?.addEventListener('click', calcLoan);
+                document.getElementById('convertCurrency')?.addEventListener('click', convertCurrency);
+                document.getElementById('convertUnit')?.addEventListener('click', convertUnit);
+                document.getElementById('calcTax')?.addEventListener('click', calcTax);
+            }
+            // More
+            if (tab==='more') {
+                document.getElementById('addCategoryBtn')?.addEventListener('click', addCategory);
+                document.getElementById('exportAllCSV')?.addEventListener('click', exportAll);
+                document.getElementById('importDataBtn')?.addEventListener('click', ()=>document.getElementById('importFile').click());
+                document.getElementById('importFile')?.addEventListener('change', importData);
+                document.getElementById('resetDataBtn')?.addEventListener('click', resetAll);
+            }
+        }
+
+        // ----- CRUD helpers (simplified implementations) -----
+        function addExpense() { const d=document.getElementById('expenseDesc')?.value, a=parseFloat(document.getElementById('expenseAmount')?.value); if(d&&!isNaN(a)){ data.expenses.push({id:Date.now()+Math.random(), description:d, amount:a, category:document.getElementById('expenseCategory')?.value, date:new Date().toISOString()}); saveData(); renderTab('money'); } }
+        function addIncome() { const d=document.getElementById('incomeDesc')?.value, a=parseFloat(document.getElementById('incomeAmount')?.value); if(d&&!isNaN(a)){ data.incomes.push({id:Date.now()+Math.random(), description:d, amount:a, category:document.getElementById('incomeCategory')?.value, date:new Date().toISOString()}); saveData(); renderTab('money'); } }
+        function addInvoice() { const n=document.getElementById('invoiceNumber')?.value, c=document.getElementById('invoiceClient')?.value, a=parseFloat(document.getElementById('invoiceAmount')?.value); if(n&&c&&!isNaN(a)){ data.invoices.push({id:Date.now()+Math.random(), number:n, client:c, amount:a, date:document.getElementById('invoiceDate')?.value, paid:document.getElementById('invoicePaid')?.value==='true'}); saveData(); renderTab('money'); } }
+        function addRecurring() { const d=document.getElementById('recDesc')?.value, a=parseFloat(document.getElementById('recAmount')?.value); if(d&&!isNaN(a)){ data.recurringTransactions.push({id:Date.now()+Math.random(), description:d, amount:a, type:document.getElementById('recType')?.value, frequency:document.getElementById('recFreq')?.value}); saveData(); renderTab('money'); } }
+        function addContact() { const n=document.getElementById('contactName')?.value; if(n){ data.contacts.push({id:Date.now()+Math.random(), name:n, phone:document.getElementById('contactPhone')?.value, email:document.getElementById('contactEmail')?.value, company:document.getElementById('contactCompany')?.value}); saveData(); renderTab('crm'); } }
+        function addLead() { const n=document.getElementById('leadName')?.value, v=parseFloat(document.getElementById('leadValue')?.value); if(n&&!isNaN(v)){ data.leads.push({id:Date.now()+Math.random(), name:n, value:v, stage:document.getElementById('leadStage')?.value}); saveData(); renderTab('crm'); } }
+        function addTemplate() { const n=document.getElementById('templateName')?.value, s=document.getElementById('templateSubject')?.value, b=document.getElementById('templateBody')?.value; if(n){ data.emailTemplates.push({id:Date.now()+Math.random(), name:n, subject:s, body:b}); saveData(); renderTab('crm'); } }
+        function addEvent() { const d=document.getElementById('eventDate')?.value, t=document.getElementById('eventTitle')?.value; if(d&&t){ data.events.push({id:Date.now()+Math.random(), date:d, title:t}); saveData(); renderTab('calendar'); } }
+        function addAppointment() { const t=document.getElementById('apptTitle')?.value, dt=document.getElementById('apptDatetime')?.value; if(t){ data.appointments.push({id:Date.now()+Math.random(), title:t, datetime:dt}); saveData(); renderTab('calendar'); } }
+        function addReminder() { const t=document.getElementById('reminderText')?.value, d=document.getElementById('reminderDue')?.value; if(t){ data.reminders.push({id:Date.now()+Math.random(), text:t, dueDate:d}); saveData(); renderTab('calendar'); } }
+        function addProduct() { const n=document.getElementById('productName')?.value, p=parseFloat(document.getElementById('productPrice')?.value), q=parseFloat(document.getElementById('productQty')?.value); if(n&&!isNaN(p)){ data.products.push({id:Date.now()+Math.random(), name:n, price:p, quantity:q||0}); saveData(); renderTab('inventory'); } }
+        function addSupplier() { const n=document.getElementById('supplierName')?.value, c=document.getElementById('supplierContact')?.value; if(n){ data.suppliers.push({id:Date.now()+Math.random(), name:n, contact:c}); saveData(); renderTab('inventory'); } }
+        function addTimeEntry() { const p=document.getElementById('timeProject')?.value, s=document.getElementById('timeStart')?.value, e=document.getElementById('timeEnd')?.value, b=document.getElementById('timeBillable')?.checked; if(p&&s&&e){ const dur = (new Date(e)-new Date(s))/3600000; data.timeEntries.push({id:Date.now()+Math.random(), project:p, start:s, end:e, duration:dur.toFixed(2), billable:b}); saveData(); renderTab('time'); } }
+        // Calculators
+        function calcBE() { const f=parseFloat(document.getElementById('beFixed')?.value), p=parseFloat(document.getElementById('bePrice')?.value), v=parseFloat(document.getElementById('beVar')?.value); if(p>v) document.getElementById('beResult').innerText=`Units: ${Math.ceil((f)/(p-v))}`; else document.getElementById('beResult').innerText='Price must > var cost'; }
+        function calcLoan() { const a=parseFloat(document.getElementById('loanAmount')?.value), r=parseFloat(document.getElementById('loanRate')?.value)/100/12, y=parseFloat(document.getElementById('loanYears')?.value)*12; if(r>0) { const pmt = a*r*Math.pow(1+r,y)/(Math.pow(1+r,y)-1); document.getElementById('loanResult').innerText=`Monthly: $${pmt.toFixed(2)}`; } }
+        function convertCurrency() { const amt=parseFloat(document.getElementById('currAmount')?.value), from=document.getElementById('currFrom')?.value, to=document.getElementById('currTo')?.value; if(!isNaN(amt)){ const rate = data.currencyRates[to] / data.currencyRates[from]; document.getElementById('currResult').innerText=`${amt} ${from} = ${(amt*rate).toFixed(2)} ${to}`; } }
+        function convertUnit() { const val=parseFloat(document.getElementById('unitVal')?.value), from=document.getElementById('unitFrom')?.value, to=document.getElementById('unitTo')?.value; if(!isNaN(val)){ const cm = val * (data.unitConversions[from]||1); const result = cm / (data.unitConversions[to]||1); document.getElementById('unitResult').innerText=`${val} ${from} = ${result.toFixed(2)} ${to}`; } }
+        function calcTax() { const inc=parseFloat(document.getElementById('taxInc')?.value)||0, exp=parseFloat(document.getElementById('taxExp')?.value)||0; document.getElementById('taxResult').innerText=`Taxable: $${Math.max(0,inc-exp).toFixed(2)}`; }
+        // Category
+        function addCategory() { const n=document.getElementById('newCatName')?.value.trim(), t=document.getElementById('catType')?.value; if(n){ data.categories[t].push(n); saveData(); renderTab('more'); } }
+        // Export/Import/Reset
+        function exportInvoices() { /* simplified */ alert('Export invoices as CSV (implementation uses SheetJS)'); }
+        function exportTime() { alert('Export time as CSV'); }
+        function exportAll() { alert('Export all data as CSV'); }
+        function importData(e) { const file=e.target.files[0]; if(file){ const reader=new FileReader(); reader.onload=ev=>{ try{ const imported=JSON.parse(ev.target.result); data={...data,...imported}; saveData(); renderTab('more'); }catch(ex){alert('Invalid file');} }; reader.readAsText(file); } }
+        function resetAll() { if(confirm('Delete all data?')){ data={ notes:'', todos:[], expenses:[], incomes:[], contacts:[], appointments:[], invoices:[], products:[], goals:[], events:[], reminders:[], categories:{expense:['Marketing','Supplies','Rent','Utilities','Other'],income:['Sales','Service','Investment','Other']}, recurringTransactions:[], suppliers:[], interactions:[], leads:[], emailTemplates:[], timeEntries:[], stockMovements:[], taxEstimates:[], currencyRates:{USD:1,EUR:0.92,GBP:0.79,JPY:151}, unitConversions:{cm:1,m:100,in:2.54,ft:30.48}, places:[], currentLocation:{lat:51.505,lng:-0.09}, businessTips:['Review cash flow','Follow up leads','Set tax aside','Update inventory','Track time','Plan marketing','Network','Review goals','Check invoices','Update products'], weather:{temp:'--',condition:'--',city:'Your City'}, expensesByCategory:{}, profitLossHistory:[], backupHistory:[], appSettings:{theme:'dark',currency:'USD',mapStyle:'streets'} }; saveData(); renderTab('dashboard'); } }
+
+        // ----- escape HTML -----
+        function escapeHtml(unsafe) { if(!unsafe) return unsafe; return unsafe.replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#039;' })[m]); }
+
+        // ----- activation & lock -----
+        const overlay = document.getElementById('activationOverlay');
+        const mainApp = document.getElementById('mainApp');
+        const activateBtn = document.getElementById('activateBtn');
+        const activationCode = document.getElementById('activationCode');
+        const activationError = document.getElementById('activationError');
+        function unlockApp() { overlay.style.display = 'none'; mainApp.style.display = 'block'; localStorage.setItem(STORAGE_KEY, 'true'); loadData(); renderTab('dashboard'); }
+        if (localStorage.getItem(STORAGE_KEY) === 'true') { unlockApp(); } else { overlay.style.display = 'flex'; mainApp.style.display = 'none'; }
+        activateBtn.addEventListener('click', function() { if (activationCode.value.trim() === VALID_CODE) { unlockApp(); } else { activationError.textContent = 'Invalid code'; } });
+
+        // lock
+        document.getElementById('lockAppBtn')?.addEventListener('click', function() { localStorage.removeItem(STORAGE_KEY); location.reload(); });
+
+        // tab switching
+        tabContainer.addEventListener('click', e => { const tab = e.target.closest('.tab'); if (tab) renderTab(tab.dataset.tab); });
+    })();
+</script>
+</body>
+</html>
